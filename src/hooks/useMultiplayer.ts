@@ -39,9 +39,13 @@ async function detectBackendWs(): Promise<string | null> {
     const timer = setTimeout(() => ctrl.abort(), 900);
     const res = await fetch('/api/health', { signal: ctrl.signal });
     clearTimeout(timer);
-    if (res.ok) {
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      return `${proto}//${window.location.host}/ws`;
+    const type = res.headers.get('content-type') || '';
+    if (res.ok && type.includes('application/json')) {
+      const body = await res.json().catch(() => null);
+      if (body) { // or check body.ok === true if your server returns that
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        return `${proto}//${window.location.host}/ws`;
+      }
     }
   } catch {
     // Static host (e.g., Netlify) -> fall back to PeerJS P2P
@@ -184,9 +188,10 @@ export function useMultiplayer(options: UseMultiplayerOptions) {
         }
       };
 
+      ws.onerror = () => setError('Could not reach the multiplayer server.');
       ws.onclose = () => {
+        if (wsRef.current === ws) wsRef.current = null;   // don't clobber a newer socket
         setConnected(false);
-        wsRef.current = null;
       };
 
       return ws;
