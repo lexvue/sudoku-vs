@@ -13,6 +13,10 @@ interface SudokuBoardProps {
   revealedCells?: boolean[];
   paused?: boolean;
   onResume?: () => void;
+  pauseTitle?: string;
+  pauseSubtitle?: string;
+  canResume?: boolean;
+  resumeCountdown?: number | null;
   readOnly?: boolean;
 }
 
@@ -27,6 +31,10 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
   revealedCells,
   paused = false,
   onResume,
+  pauseTitle = 'Your game is paused',
+  pauseSubtitle,
+  canResume = true,
+  resumeCountdown = null,
   readOnly = false,
 }) => {
   const conflicts = React.useMemo(
@@ -132,10 +140,22 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
 
       {paused && (
         <div className="pause-overlay">
-          <h3>Your game is paused</h3>
-          <button type="button" className="btn-primary" onClick={onResume}>
-            Resume
-          </button>
+          {resumeCountdown !== null ? (
+            <>
+              <h3>Resuming game...</h3>
+              <div className="resume-countdown-num">{resumeCountdown}</div>
+            </>
+          ) : (
+            <>
+              <h3>{pauseTitle}</h3>
+              {pauseSubtitle && <div className="pause-subtext">{pauseSubtitle}</div>}
+              {canResume && onResume && (
+                <button type="button" className="btn-primary" onClick={onResume}>
+                  Resume
+                </button>
+              )}
+            </>
+          )}
         </div>
       )}
     </div>

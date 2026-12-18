@@ -55,11 +55,14 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
       <div className="keypad-grid">
         {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => {
           const isComplete = digitCounts[d] >= 9;
+          const classes = ['num-btn'];
+          if (isComplete) classes.push('completed-digit');
+          if (entryMode === 'candidate') classes.push('candidate-mode', `pos-${d}`);
           return (
             <button
               key={d}
               type="button"
-              className={`num-btn${isComplete ? ' completed-digit' : ''}`}
+              className={classes.join(' ')}
               onClick={() => onDigit(d)}
               disabled={disabled}
               aria-label={`Enter ${d}`}

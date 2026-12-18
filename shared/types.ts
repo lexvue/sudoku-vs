@@ -67,6 +67,12 @@ export interface RoomStatePayload {
   difficulty: Difficulty;
   roundNumber: number;
   startedAt: number | null;
+  totalPausedMs: number;
+  paused: boolean;
+  pausedById: string | null;
+  pausedByName: string | null;
+  pausedAt: number | null;
+  resumeAt: number | null;
   serverNow: number;
   players: PlayerSummary[];
   puzzle: {
@@ -96,6 +102,8 @@ export type ClientMessage =
   | { type: 'check_cell'; index: number; value: number }
   | { type: 'check_puzzle'; board: number[] }
   | { type: 'spectate_player'; targetPlayerId: string | null }
+  | { type: 'pause_game' }
+  | { type: 'resume_game' }
   | { type: 'ping' };
 
 export type ServerMessage =

@@ -467,6 +467,14 @@ export function useMultiplayer(options: UseMultiplayerOptions) {
     [send]
   );
 
+  const pauseGame = useCallback(() => {
+    send({ type: 'pause_game' });
+  }, [send]);
+
+  const resumeGame = useCallback(() => {
+    send({ type: 'resume_game' });
+  }, [send]);
+
   useEffect(() => {
     return () => {
       cleanupTransports();
@@ -490,5 +498,7 @@ export function useMultiplayer(options: UseMultiplayerOptions) {
     checkCell,
     checkPuzzle,
     spectatePlayer,
+    pauseGame,
+    resumeGame,
   };
 }

@@ -38,6 +38,13 @@ interface Room {
   difficulty: Difficulty;
   roundNumber: number;
   startedAt: number | null;
+  totalPausedMs: number;
+  paused: boolean;
+  pausedById: string | null;
+  pausedByName: string | null;
+  pausedAt: number | null;
+  resumeAt: number | null;
+  resumeTimer?: ReturnType<typeof setTimeout>;
   puzzle: PuzzleData | null;
   totalEmpty: number;
   players: Map<string, RoomPlayer>;
@@ -106,6 +113,12 @@ export class RoomEngine {
       difficulty: room.difficulty,
       roundNumber: room.roundNumber,
       startedAt: room.startedAt,
+      totalPausedMs: room.totalPausedMs,
+      paused: room.paused,
+      pausedById: room.pausedById,
+      pausedByName: room.pausedByName,
+      pausedAt: room.pausedAt,
+      resumeAt: room.resumeAt,
       serverNow: Date.now(),
       players,
       puzzle: room.puzzle
@@ -215,6 +228,12 @@ export class RoomEngine {
         difficulty: msg.difficulty || 'medium',
         roundNumber: 0,
         startedAt: null,
+        totalPausedMs: 0,
+        paused: false,
+        pausedById: null,
+        pausedByName: null,
+        pausedAt: null,
+        resumeAt: null,
         puzzle: null,
         totalEmpty: 0,
         players: new Map([[playerId, player]]),
@@ -341,6 +360,16 @@ export class RoomEngine {
         room.phase = 'playing';
         room.roundNumber += 1;
         room.startedAt = Date.now();
+        if (room.resumeTimer) {
+          clearTimeout(room.resumeTimer);
+          room.resumeTimer = undefined;
+        }
+        room.totalPausedMs = 0;
+        room.paused = false;
+        room.pausedById = null;
+        room.pausedByName = null;
+        room.pausedAt = null;
+        room.resumeAt = null;
 
         for (const p of room.players.values()) {
           if (!p.connected) {
@@ -362,7 +391,12 @@ export class RoomEngine {
       }
 
       case 'board_update': {
-        if (room.phase !== 'playing' || !room.puzzle || player.status !== 'solving') {
+        if (
+          room.phase !== 'playing' ||
+          !room.puzzle ||
+          player.status !== 'solving' ||
+          room.paused
+        ) {
           return;
         }
         if (!Array.isArray(msg.board) || msg.board.length !== 81) return;
@@ -385,7 +419,10 @@ export class RoomEngine {
 
         if (solved) {
           player.status = 'finished';
-          player.finishTimeMs = Math.max(0, Date.now() - (room.startedAt ?? Date.now()));
+          player.finishTimeMs = Math.max(
+            0,
+            Date.now() - (room.startedAt ?? Date.now()) - room.totalPausedMs
+          );
           this.send(player.connId, {
             type: 'player_finished',
             playerId: player.id,
@@ -449,6 +486,52 @@ export class RoomEngine {
         });
         break;
       }
+
+      case 'pause_game': {
+        if (room.phase !== 'playing' || player.status !== 'solving' || room.paused) {
+          return;
+        }
+        room.paused = true;
+        room.pausedById = player.id;
+        room.pausedByName = player.name;
+        room.pausedAt = Date.now();
+        room.resumeAt = null;
+        this.broadcastRoomState(room);
+        break;
+      }
+
+      case 'resume_game': {
+        if (room.phase !== 'playing' || !room.paused) return;
+        // Only the player who paused can unpause (unless they disconnected/left)
+        const pauser = room.pausedById ? room.players.get(room.pausedById) : null;
+        const pauserStillConnected = Boolean(pauser && pauser.connected);
+        if (pauserStillConnected && room.pausedById !== player.id) {
+          this.send(connId, {
+            type: 'error',
+            message: `Only ${room.pausedByName || 'the player who paused'} can unpause.`,
+          });
+          return;
+        }
+        if (room.resumeAt !== null) return; // countdown already running
+
+        room.resumeAt = Date.now() + 3000;
+        this.broadcastRoomState(room);
+
+        room.resumeTimer = setTimeout(() => {
+          room.resumeTimer = undefined;
+          if (!room.paused) return;
+          if (room.pausedAt !== null) {
+            room.totalPausedMs += Math.max(0, Date.now() - room.pausedAt);
+          }
+          room.paused = false;
+          room.pausedById = null;
+          room.pausedByName = null;
+          room.pausedAt = null;
+          room.resumeAt = null;
+          this.broadcastRoomState(room);
+        }, 3000);
+        break;
+      }
     }
   }
 
@@ -459,6 +542,7 @@ export class RoomEngine {
     room.players.delete(playerId);
 
     if (room.players.size === 0) {
+      if (room.resumeTimer) clearTimeout(room.resumeTimer);
       this.rooms.delete(room.code);
       return;
     }
@@ -498,6 +582,7 @@ export class RoomEngine {
       if (!player.connected && room.players.has(player.id)) {
         room.players.delete(player.id);
         if (room.players.size === 0) {
+          if (room.resumeTimer) clearTimeout(room.resumeTimer);
           this.rooms.delete(room.code);
         } else {
           this.ensureHost(room);

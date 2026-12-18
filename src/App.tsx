@@ -35,6 +35,7 @@ import {
   SettingsModal,
   SoloSolvedModal,
 } from './components/Modals';
+import { StartMenu } from './components/StartMenu';
 import { SudokuBoard } from './components/SudokuBoard';
 import { useMultiplayer } from './hooks/useMultiplayer';
 import { formatTime, playSolveSound } from './utils/sound';
@@ -82,9 +83,14 @@ export function App() {
   const [errors, setErrors] = useState(0);
 
   // Solo timer & solve state
+  const [showStartMenu, setShowStartMenu] = useState<boolean>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return !params.get('room');
+  });
   const [soloElapsedMs, setSoloElapsedMs] = useState(0);
   const [paused, setPaused] = useState(false);
   const [soloSolved, setSoloSolved] = useState(false);
+  const [mpResumeCountdown, setMpResumeCountdown] = useState<number | null>(null);
 
   // Modals & menus
   const [showSettings, setShowSettings] = useState(false);
@@ -254,14 +260,14 @@ export function App() {
 
   // Solo timer tick
   useEffect(() => {
-    if (isMultiplayer || paused || soloSolved) return;
+    if (showStartMenu || isMultiplayer || paused || soloSolved) return;
     const interval = setInterval(() => {
       setSoloElapsedMs((prev) => prev + 1000);
     }, 1000);
     return () => clearInterval(interval);
-  }, [isMultiplayer, paused, soloSolved]);
+  }, [showStartMenu, isMultiplayer, paused, soloSolved]);
 
-  // Multiplayer synchronized timer tick
+  // Multiplayer synchronized timer tick (accounts for totalPausedMs & live pause)
   useEffect(() => {
     if (!isMultiplayer || !mp.room) return;
     if (mpMyFinishTimeMs !== null) {
@@ -278,14 +284,43 @@ export function App() {
       return;
     }
 
+    if (mp.room.paused && mp.room.pausedAt !== null) {
+      setMpElapsedMs(
+        Math.max(0, mp.room.pausedAt - mp.room.startedAt - mp.room.totalPausedMs)
+      );
+      return;
+    }
+
     const updateTimer = () => {
       const serverNowEst = Date.now() + mp.clockOffsetMs;
-      setMpElapsedMs(Math.max(0, serverNowEst - mp.room!.startedAt!));
+      setMpElapsedMs(
+        Math.max(0, serverNowEst - mp.room!.startedAt! - mp.room!.totalPausedMs)
+      );
     };
     updateTimer();
     const interval = setInterval(updateTimer, 500);
     return () => clearInterval(interval);
   }, [isMultiplayer, mp.room, mp.clockOffsetMs, mpMyFinishTimeMs, myMpPlayer?.finishTimeMs]);
+
+  // 3-second countdown ticker when unpausing in multiplayer
+  useEffect(() => {
+    if (!isMultiplayer || !mp.room?.paused || !mp.room.resumeAt) {
+      setMpResumeCountdown(null);
+      return;
+    }
+    const tick = () => {
+      const serverNowEst = Date.now() + mp.clockOffsetMs;
+      const rem = mp.room!.resumeAt! - serverNowEst;
+      if (rem <= 0) {
+        setMpResumeCountdown(1);
+      } else {
+        setMpResumeCountdown(Math.min(3, Math.ceil(rem / 1000)));
+      }
+    };
+    tick();
+    const id = setInterval(tick, 100);
+    return () => clearInterval(id);
+  }, [isMultiplayer, mp.room?.paused, mp.room?.resumeAt, mp.clockOffsetMs]);
 
   // Compute displayed candidates (either auto-candidates minus manual removals, or manual candidates)
   const displayedCandidates = useMemo(() => {
@@ -298,12 +333,13 @@ export function App() {
     });
   }, [autoCandidateMode, board, manualCandidates, autoEliminated]);
 
-  // Close Multiplayer modal cleanly once joined
+  // Close Multiplayer modal & start menu cleanly once joined
   useEffect(() => {
-    if (showMpModal && mp.room) {
-      setShowMpModal(false);
+    if (mp.room) {
+      if (showMpModal) setShowMpModal(false);
+      if (showStartMenu) setShowStartMenu(false);
     }
-  }, [showMpModal, mp.room]);
+  }, [showMpModal, showStartMenu, mp.room]);
 
   // Broadcast board updates to multiplayer server
   const { sendBoardUpdate } = mp;
@@ -342,6 +378,7 @@ export function App() {
       setAutoCandidateMode(settings.startInAutoCandidateMode);
       setShowDiffMenu(false);
       setShowMoreMenu(false);
+      setShowStartMenu(false);
     },
     [settings.startInAutoCandidateMode]
   );
@@ -389,13 +426,15 @@ export function App() {
     [isMultiplayer, soloPuzzle.solution, settings.playSoundOnSolve]
   );
 
+  const isMpPaused = Boolean(isMultiplayer && mp.room?.phase === 'playing' && mp.room.paused);
+
   const canEditBoard = useMemo(() => {
-    if (paused || isSpectating) return false;
+    if (paused || isSpectating || isMpPaused) return false;
     if (isMultiplayer) {
       return mp.room?.phase === 'playing' && mpMyFinishTimeMs === null && myMpPlayer?.status === 'solving';
     }
     return !soloSolved;
-  }, [paused, isSpectating, isMultiplayer, mp.room?.phase, mpMyFinishTimeMs, myMpPlayer?.status, soloSolved]);
+  }, [paused, isSpectating, isMpPaused, isMultiplayer, mp.room?.phase, mpMyFinishTimeMs, myMpPlayer?.status, soloSolved]);
 
   const handleDigitInput = useCallback(
     (digit: number) => {
@@ -747,6 +786,44 @@ export function App() {
   const otherPlayers = mp.room?.players.filter((p) => p.id !== mp.playerId) ?? [];
   const stillSolvingOthers = otherPlayers.filter((p) => p.status === 'solving');
 
+  const pauserConnected = Boolean(
+    mp.room?.pausedById &&
+      mp.room.players.find((p) => p.id === mp.room!.pausedById)?.connected
+  );
+  const canMpResume = Boolean(
+    isMpPaused &&
+      mp.room?.resumeAt === null &&
+      (mp.room?.pausedById === mp.playerId || !pauserConnected)
+  );
+
+  if (showStartMenu && !isMultiplayer) {
+    return (
+      <>
+        <StartMenu
+          onSelectDifficulty={(diff) => startNewSoloPuzzle(diff)}
+          onOpenMultiplayer={() => setShowMpModal(true)}
+        />
+        {showMpModal && (
+          <MultiplayerModal
+            initialRoomCode={initialInviteCode}
+            initialName=""
+            errorMessage={mp.error}
+            onCreateRoom={(name, diff) => {
+              mp.createRoom(name, diff);
+            }}
+            onJoinRoom={(code, name) => {
+              mp.joinRoom(code, name);
+            }}
+            onClose={() => {
+              setShowMpModal(false);
+              mp.setError(null);
+            }}
+          />
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="app-shell">
       {/* Top NYT Header */}
@@ -756,9 +833,9 @@ export function App() {
             type="button"
             className="brand-btn"
             onClick={() => {
-              if (!isMultiplayer) startNewSoloPuzzle(activeDifficulty);
+              if (!isMultiplayer) setShowStartMenu(true);
             }}
-            title={isMultiplayer ? 'In multiplayer room' : 'Generate new board'}
+            title={isMultiplayer ? 'In multiplayer room' : 'Back to start menu'}
           >
             <span className="brand-title">Sudoku</span>
           </button>
@@ -845,6 +922,24 @@ export function App() {
                   {paused ? <Play size={15} /> : <Pause size={15} />}
                 </button>
               )}
+              {isMultiplayer &&
+                mp.room?.phase === 'playing' &&
+                myMpPlayer?.status === 'solving' &&
+                (!isMpPaused || canMpResume) && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    style={{ width: 26, height: 26 }}
+                    onClick={() => {
+                      if (isMpPaused) mp.resumeGame();
+                      else mp.pauseGame();
+                    }}
+                    aria-label={isMpPaused ? 'Resume for everyone' : 'Pause for everyone'}
+                    title={isMpPaused ? 'Resume (3s countdown)' : 'Pause for everyone'}
+                  >
+                    {isMpPaused ? <Play size={15} /> : <Pause size={15} />}
+                  </button>
+                )}
             </div>
           )}
 
@@ -1189,8 +1284,22 @@ export function App() {
                 settings={settings}
                 wrongCells={isSpectating ? undefined : wrongCells}
                 revealedCells={isSpectating ? undefined : revealedCells}
-                paused={!isMultiplayer && paused}
-                onResume={() => setPaused(false)}
+                paused={isMultiplayer ? isMpPaused : paused}
+                onResume={isMultiplayer ? mp.resumeGame : () => setPaused(false)}
+                pauseTitle={
+                  isMultiplayer
+                    ? mp.room?.pausedById === mp.playerId
+                      ? 'You paused the game'
+                      : `Paused by ${mp.room?.pausedByName || 'player'}`
+                    : 'Your game is paused'
+                }
+                pauseSubtitle={
+                  isMultiplayer && !canMpResume && mp.room?.resumeAt === null
+                    ? `Waiting for ${mp.room?.pausedByName || 'them'} to resume...`
+                    : undefined
+                }
+                canResume={isMultiplayer ? canMpResume : true}
+                resumeCountdown={isMultiplayer ? mpResumeCountdown : null}
                 readOnly={isSpectating || !canEditBoard}
               />
             </div>
