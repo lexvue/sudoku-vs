@@ -45,6 +45,7 @@ interface HistorySnapshot {
   candidates: number[][];
   autoEliminated: number[][];
   wrongCells: boolean[];
+  preEntryCandidates: number[][];
 }
 
 function emptyMatrix(): number[][] {
@@ -71,6 +72,9 @@ export function App() {
   const [board, setBoard] = useState<number[]>(() => soloPuzzle.givens.slice());
   const [manualCandidates, setManualCandidates] = useState<number[][]>(emptyMatrix);
   const [autoEliminated, setAutoEliminated] = useState<number[][]>(emptyMatrix);
+  // Per cell: the candidates it had right before a Normal number was typed into it,
+  // so typing a candidate over that number can bring them back.
+  const [preEntryCandidates, setPreEntryCandidates] = useState<number[][]>(emptyMatrix);
   const [wrongCells, setWrongCells] = useState<boolean[]>(() => new Array(81).fill(false));
   const [revealedCells, setRevealedCells] = useState<boolean[]>(() => new Array(81).fill(false));
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
@@ -226,6 +230,7 @@ export function App() {
       setBoard(mp.room.puzzle.givens.slice());
       setManualCandidates(emptyMatrix());
       setAutoEliminated(emptyMatrix());
+      setPreEntryCandidates(emptyMatrix());
       setWrongCells(new Array(81).fill(false));
       setRevealedCells(new Array(81).fill(false));
       setHistory([]);
@@ -372,6 +377,7 @@ export function App() {
       setBoard(next.givens.slice());
       setManualCandidates(emptyMatrix());
       setAutoEliminated(emptyMatrix());
+      setPreEntryCandidates(emptyMatrix());
       setWrongCells(new Array(81).fill(false));
       setRevealedCells(new Array(81).fill(false));
       setHistory([]);
@@ -397,9 +403,10 @@ export function App() {
         candidates: cloneMatrix(manualCandidates),
         autoEliminated: cloneMatrix(autoEliminated),
         wrongCells: wrongCells.slice(),
+        preEntryCandidates: cloneMatrix(preEntryCandidates),
       },
     ]);
-  }, [board, manualCandidates, autoEliminated, wrongCells]);
+  }, [board, manualCandidates, autoEliminated, wrongCells, preEntryCandidates]);
 
   const handleUndo = useCallback(() => {
     if (paused || isSpectating) return;
@@ -413,6 +420,7 @@ export function App() {
       setManualCandidates(last.candidates);
       setAutoEliminated(last.autoEliminated);
       setWrongCells(last.wrongCells);
+      setPreEntryCandidates(last.preEntryCandidates);
       return prev.slice(0, -1);
     });
   }, [paused, isSpectating, isMultiplayer, mp.room?.phase, mpMyFinishTimeMs, soloSolved]);
@@ -443,13 +451,21 @@ export function App() {
   }, [paused, isSpectating, isMpPaused, isMultiplayer, mp.room?.phase, mpMyFinishTimeMs, myMpPlayer?.status, soloSolved]);
 
   const handleDigitInput = useCallback(
-    (digit: number) => {
+    (digit: number, modeOverride?: EntryMode) => {
       if (!canEditBoard || selectedCell === null) return;
       if (activePuzzleGivens[selectedCell] !== 0) return;
+      const mode = modeOverride ?? effectiveEntryMode;
 
-      if (effectiveEntryMode === 'normal') {
+      if (mode === 'normal') {
         if (board[selectedCell] === digit) return;
         pushHistory();
+
+        // Remember the cell's candidates from before its first Normal number
+        if (board[selectedCell] === 0) {
+          const nextPre = cloneMatrix(preEntryCandidates);
+          nextPre[selectedCell] = manualCandidates[selectedCell].slice();
+          setPreEntryCandidates(nextPre);
+        }
 
         const nextBoard = board.slice();
         nextBoard[selectedCell] = digit;
@@ -483,8 +499,37 @@ export function App() {
         checkSoloCompletion(nextBoard);
       } else {
         // Candidate mode
-        if (board[selectedCell] !== 0) return;
+        if (board[selectedCell] !== 0 && revealedCells[selectedCell]) return;
         pushHistory();
+
+        if (board[selectedCell] !== 0) {
+          // Typing a candidate over a Normal number: remove the number, bring back
+          // the candidates the cell had before it, and add this candidate.
+          const nextBoard = board.slice();
+          nextBoard[selectedCell] = 0;
+          const nextWrong = wrongCells.slice();
+          nextWrong[selectedCell] = false;
+          const nextPre = cloneMatrix(preEntryCandidates);
+          const restored = nextPre[selectedCell];
+          nextPre[selectedCell] = [];
+          setBoard(nextBoard);
+          setWrongCells(nextWrong);
+          setPreEntryCandidates(nextPre);
+
+          if (autoCandidateMode) {
+            // Auto candidates recompute from the board; just make sure this digit isn't hidden
+            const nextElim = cloneMatrix(autoEliminated);
+            nextElim[selectedCell] = nextElim[selectedCell].filter((d) => d !== digit);
+            setAutoEliminated(nextElim);
+          } else {
+            const nextManual = cloneMatrix(manualCandidates);
+            nextManual[selectedCell] = Array.from(new Set([...restored, digit])).sort(
+              (a, b) => a - b
+            );
+            setManualCandidates(nextManual);
+          }
+          return;
+        }
 
         if (autoCandidateMode) {
           const currentAuto = displayedCandidates[selectedCell];
@@ -526,6 +571,8 @@ export function App() {
       autoCandidateMode,
       displayedCandidates,
       autoEliminated,
+      preEntryCandidates,
+      revealedCells,
     ]
   );
 
@@ -546,6 +593,11 @@ export function App() {
       nextWrong[selectedCell] = false;
       setBoard(nextBoard);
       setWrongCells(nextWrong);
+      if (preEntryCandidates[selectedCell].length > 0) {
+        const nextPre = cloneMatrix(preEntryCandidates);
+        nextPre[selectedCell] = [];
+        setPreEntryCandidates(nextPre);
+      }
     } else if (!autoCandidateMode && hasManual) {
       const nextManual = cloneMatrix(manualCandidates);
       nextManual[selectedCell] = [];
@@ -565,12 +617,17 @@ export function App() {
     pushHistory,
     wrongCells,
     autoCandidateMode,
+    preEntryCandidates,
   ]);
 
   // PC Keyboard Controls:
   // - Space: toggle Normal / Candidate
   // - Hold Shift: temporary hold-lock flip between Normal / Candidate
   // - 1-9 (including Shift+1-9 via e.code): enter digit / candidate
+  // The mode is decided from the key event itself, so a quick Shift+digit is never
+  // handled with stale state, and Windows numpad quirks (Shift released early) are covered.
+  const entryModeRef = useRef(entryMode);
+  entryModeRef.current = entryMode;
   // - Enter (or Delete / 0): erase selected cell
   // - Backspace (or Ctrl+Z): undo most recent action
   // - Arrow keys: move selection
@@ -588,6 +645,21 @@ export function App() {
         return Number(e.key);
       }
       return null;
+    };
+
+    const flipMode = (m: EntryMode): EntryMode => (m === 'normal' ? 'candidate' : 'normal');
+
+    const isShiftActive = (e: KeyboardEvent): boolean => {
+      if (e.shiftKey) return true;
+      // On Windows, Shift + numpad digit is reported with Shift already released:
+      // with Num Lock on it arrives as a navigation key (End, PageDown...), with
+      // Num Lock off it arrives as a digit. Either way the key's output gives it away.
+      if (/^Numpad[1-9]$/.test(e.code)) {
+        const producedDigit = e.key >= '1' && e.key <= '9' && e.key.length === 1;
+        const numLockOn = e.getModifierState ? e.getModifierState('NumLock') : true;
+        return numLockOn ? !producedDigit : producedDigit;
+      }
+      return false;
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -642,7 +714,7 @@ export function App() {
       const digit = getDigitFromKeyEvent(e);
       if (digit !== null) {
         e.preventDefault();
-        handleDigitInput(digit);
+        handleDigitInput(digit, isShiftActive(e) ? flipMode(entryModeRef.current) : entryModeRef.current);
         return;
       }
 
@@ -810,6 +882,7 @@ export function App() {
     setBoard(activePuzzleGivens.slice());
     setManualCandidates(emptyMatrix());
     setAutoEliminated(emptyMatrix());
+    setPreEntryCandidates(emptyMatrix());
     setWrongCells(new Array(81).fill(false));
     setRevealedCells(new Array(81).fill(false));
     showToast('Puzzle reset');
