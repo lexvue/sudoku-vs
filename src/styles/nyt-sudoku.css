@@ -844,6 +844,12 @@ input {
   cursor: pointer;
 }
 
+/* Phone-only controls (hidden on desktop) */
+.undo-btn-mobile,
+.erase-btn-mobile {
+  display: none;
+}
+
 .space-hint {
   font-size: 12px;
   color: #777;
@@ -1178,6 +1184,7 @@ input {
     min-width: 250px;
   }
 
+  /* Phone controls: [Normal|Candidate] ... [Undo] / 5-column keypad with erase */
   .controls-panel {
     width: min(96vw, 440px);
     gap: 8px;
@@ -1185,39 +1192,77 @@ input {
   }
 
   .controls-top-mobile {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
     gap: 8px;
+    align-items: stretch;
   }
 
   .mode-toggle {
-    flex: 1;
+    grid-column: 1 / span 3;
+    border-radius: 4px;
   }
 
   .mode-toggle-btn {
-    padding: 8px 6px;
-    font-size: 13px;
+    padding: 0 6px;
+    height: 42px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #555;
+  }
+
+  .mode-toggle-btn.active {
+    color: #ffffff;
+  }
+
+  .undo-btn-mobile {
+    display: flex;
+    grid-column: 5;
+    height: 42px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #121212;
+  }
+
+  .undo-btn-mobile:disabled {
+    opacity: 1;
+    color: #8f8f8f;
   }
 
   .keypad-grid {
-    grid-template-columns: repeat(9, 1fr);
-    gap: 4px;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
   }
 
   .num-btn {
-    aspect-ratio: 1 / 1.2;
-    font-size: 20px;
-    padding: 4px 5px;
+    aspect-ratio: auto;
+    height: clamp(44px, 13vw, 54px);
+    font-size: 21px;
+    padding: 0;
   }
 
-  .num-btn.candidate-mode {
-    font-size: 13px;
+  /* Candidate digits stay centered on phone, just smaller */
+  .num-btn.candidate-mode,
+  .num-btn.candidate-mode[class*='pos-'] {
+    font-size: 16px;
+    justify-content: center;
+    align-items: center;
   }
 
-  .action-btn {
-    height: 38px;
-    font-size: 13px;
+  .erase-btn-mobile {
+    display: flex;
+    color: #121212;
+  }
+
+  .action-row {
+    display: none;
+  }
+
+  .auto-cand-label {
+    justify-content: center;
+    padding-top: 0;
+    font-size: 15px;
+    font-weight: 400;
   }
 
   .space-hint {
