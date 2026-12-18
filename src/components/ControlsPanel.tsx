@@ -80,7 +80,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
           onClick={onClear}
           disabled={disabled}
           aria-label="Clear cell"
-          title="Clear cell (Backspace / Delete)"
+          title="Erase cell (Enter / Delete)"
         >
           <X size={20} strokeWidth={2.4} />
         </button>
@@ -89,7 +89,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
           className="action-btn"
           onClick={onUndo}
           disabled={disabled || !canUndo}
-          title="Undo (Ctrl+Z)"
+          title="Undo (Backspace / Ctrl+Z)"
         >
           <RotateCcw size={16} strokeWidth={2.2} />
           <span>Undo</span>

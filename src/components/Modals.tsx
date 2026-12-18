@@ -75,10 +75,11 @@ export const HelpModal: React.FC<HelpModalProps> = ({ onClose }) => {
         <div className="settings-section-label">PC Keyboard Controls</div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 16px', fontSize: 14, marginBottom: 16 }}>
           <div><span className="kbd-key">Space</span> Switch Normal / Candidate</div>
+          <div><span className="kbd-key">Hold Shift</span> Temp Normal / Candidate</div>
           <div><span className="kbd-key">1</span>&ndash;<span className="kbd-key">9</span> Enter digit / candidate</div>
           <div><span className="kbd-key">&uarr; &darr; &larr; &rarr;</span> Move selection</div>
-          <div><span className="kbd-key">Backspace</span> / <span className="kbd-key">Del</span> Clear cell</div>
-          <div><span className="kbd-key">Ctrl + Z</span> Undo</div>
+          <div><span className="kbd-key">Enter</span> / <span className="kbd-key">Del</span> Erase cell</div>
+          <div><span className="kbd-key">Backspace</span> / <span className="kbd-key">Ctrl + Z</span> Undo</div>
         </div>
 
         <div className="settings-section-label">Multiplayer Rules</div>

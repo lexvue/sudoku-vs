@@ -77,9 +77,15 @@ export function App() {
 
   const [selectedCell, setSelectedCell] = useState<number | null>(0);
   const [entryMode, setEntryMode] = useState<EntryMode>('normal');
+  const [shiftHeld, setShiftHeld] = useState(false);
   const [autoCandidateMode, setAutoCandidateMode] = useState<boolean>(
     () => loadSettings().startInAutoCandidateMode
   );
+  const effectiveEntryMode: EntryMode = shiftHeld
+    ? entryMode === 'normal'
+      ? 'candidate'
+      : 'normal'
+    : entryMode;
   const [errors, setErrors] = useState(0);
 
   // Solo timer & solve state
@@ -441,7 +447,7 @@ export function App() {
       if (!canEditBoard || selectedCell === null) return;
       if (activePuzzleGivens[selectedCell] !== 0) return;
 
-      if (entryMode === 'normal') {
+      if (effectiveEntryMode === 'normal') {
         if (board[selectedCell] === digit) return;
         pushHistory();
 
@@ -507,7 +513,7 @@ export function App() {
       canEditBoard,
       selectedCell,
       activePuzzleGivens,
-      entryMode,
+      effectiveEntryMode,
       board,
       pushHistory,
       manualCandidates,
@@ -561,8 +567,29 @@ export function App() {
     autoCandidateMode,
   ]);
 
-  // PC Keyboard Controls (Space toggles Normal / Candidate, Arrows move, 1-9 enter, Backspace/Delete clear, Ctrl+Z undo)
+  // PC Keyboard Controls:
+  // - Space: toggle Normal / Candidate
+  // - Hold Shift: temporary hold-lock flip between Normal / Candidate
+  // - 1-9 (including Shift+1-9 via e.code): enter digit / candidate
+  // - Enter (or Delete / 0): erase selected cell
+  // - Backspace (or Ctrl+Z): undo most recent action
+  // - Arrow keys: move selection
   useEffect(() => {
+    const getDigitFromKeyEvent = (e: KeyboardEvent): number | null => {
+      if (e.code && e.code.startsWith('Digit')) {
+        const n = Number(e.code.slice(5));
+        if (n >= 1 && n <= 9) return n;
+      }
+      if (e.code && e.code.startsWith('Numpad')) {
+        const n = Number(e.code.slice(6));
+        if (n >= 1 && n <= 9) return n;
+      }
+      if (e.key >= '1' && e.key <= '9') {
+        return Number(e.key);
+      }
+      return null;
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -585,6 +612,12 @@ export function App() {
         return;
       }
 
+      // Hold Shift: temporary hold-lock mode switch
+      if (e.key === 'Shift') {
+        if (!e.repeat) setShiftHeld(true);
+        return;
+      }
+
       // SPACE bar switches between Normal and Candidate
       if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
@@ -592,21 +625,24 @@ export function App() {
         return;
       }
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      // Backspace or Ctrl/Cmd+Z: Undo most recent action
+      if (e.key === 'Backspace' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z')) {
         e.preventDefault();
         handleUndo();
         return;
       }
 
-      if (e.key >= '1' && e.key <= '9') {
+      // Enter (or Delete / 0): Erase selected cell
+      if (e.key === 'Enter' || e.key === 'Delete' || e.key === '0') {
         e.preventDefault();
-        handleDigitInput(Number(e.key));
+        handleClearCell();
         return;
       }
 
-      if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+      const digit = getDigitFromKeyEvent(e);
+      if (digit !== null) {
         e.preventDefault();
-        handleClearCell();
+        handleDigitInput(digit);
         return;
       }
 
@@ -630,8 +666,24 @@ export function App() {
       }
     };
 
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') {
+        setShiftHeld(false);
+      }
+    };
+
+    const onBlur = () => {
+      setShiftHeld(false);
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
   }, [
     showSettings,
     showHelp,
@@ -1305,7 +1357,7 @@ export function App() {
             </div>
 
             <ControlsPanel
-              entryMode={entryMode}
+              entryMode={effectiveEntryMode}
               onChangeMode={setEntryMode}
               onDigit={handleDigitInput}
               onClear={handleClearCell}
