@@ -29,26 +29,37 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
 }) => {
   return (
     <div className="controls-panel">
-      <div className="mode-toggle" role="tablist" aria-label="Entry mode">
+      <div className="controls-top-mobile">
+        <div className="mode-toggle" role="tablist" aria-label="Entry mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={entryMode === 'normal'}
+            className={`mode-toggle-btn${entryMode === 'normal' ? ' active' : ''}`}
+            onClick={() => onChangeMode('normal')}
+            disabled={disabled}
+          >
+            Normal
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={entryMode === 'candidate'}
+            className={`mode-toggle-btn${entryMode === 'candidate' ? ' active' : ''}`}
+            onClick={() => onChangeMode('candidate')}
+            disabled={disabled}
+          >
+            Candidate
+          </button>
+        </div>
         <button
           type="button"
-          role="tab"
-          aria-selected={entryMode === 'normal'}
-          className={`mode-toggle-btn${entryMode === 'normal' ? ' active' : ''}`}
-          onClick={() => onChangeMode('normal')}
-          disabled={disabled}
+          className="action-btn undo-btn-mobile"
+          onClick={onUndo}
+          disabled={disabled || !canUndo}
+          title="Undo"
         >
-          Normal
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={entryMode === 'candidate'}
-          className={`mode-toggle-btn${entryMode === 'candidate' ? ' active' : ''}`}
-          onClick={() => onChangeMode('candidate')}
-          disabled={disabled}
-        >
-          Candidate
+          Undo
         </button>
       </div>
 
@@ -71,6 +82,16 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
             </button>
           );
         })}
+        <button
+          type="button"
+          className="num-btn erase-btn-mobile"
+          onClick={onClear}
+          disabled={disabled}
+          aria-label="Clear cell"
+          title="Erase cell"
+        >
+          <X size={26} strokeWidth={2.6} />
+        </button>
       </div>
 
       <div className="action-row">
