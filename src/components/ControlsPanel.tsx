@@ -1,0 +1,111 @@
+import React from 'react';
+import { RotateCcw, X } from 'lucide-react';
+import { EntryMode } from '../../shared/types';
+
+interface ControlsPanelProps {
+  entryMode: EntryMode;
+  onChangeMode: (mode: EntryMode) => void;
+  onDigit: (digit: number) => void;
+  onClear: () => void;
+  onUndo: () => void;
+  canUndo: boolean;
+  autoCandidateMode: boolean;
+  onToggleAutoCandidate: () => void;
+  digitCounts: number[];
+  disabled?: boolean;
+}
+
+export const ControlsPanel: React.FC<ControlsPanelProps> = ({
+  entryMode,
+  onChangeMode,
+  onDigit,
+  onClear,
+  onUndo,
+  canUndo,
+  autoCandidateMode,
+  onToggleAutoCandidate,
+  digitCounts,
+  disabled = false,
+}) => {
+  return (
+    <div className="controls-panel">
+      <div className="mode-toggle" role="tablist" aria-label="Entry mode">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={entryMode === 'normal'}
+          className={`mode-toggle-btn${entryMode === 'normal' ? ' active' : ''}`}
+          onClick={() => onChangeMode('normal')}
+          disabled={disabled}
+        >
+          Normal
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={entryMode === 'candidate'}
+          className={`mode-toggle-btn${entryMode === 'candidate' ? ' active' : ''}`}
+          onClick={() => onChangeMode('candidate')}
+          disabled={disabled}
+        >
+          Candidate
+        </button>
+      </div>
+
+      <div className="keypad-grid">
+        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => {
+          const isComplete = digitCounts[d] >= 9;
+          return (
+            <button
+              key={d}
+              type="button"
+              className={`num-btn${isComplete ? ' completed-digit' : ''}`}
+              onClick={() => onDigit(d)}
+              disabled={disabled}
+              aria-label={`Enter ${d}`}
+            >
+              {d}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="action-row">
+        <button
+          type="button"
+          className="action-btn"
+          onClick={onClear}
+          disabled={disabled}
+          aria-label="Clear cell"
+          title="Clear cell (Backspace / Delete)"
+        >
+          <X size={20} strokeWidth={2.4} />
+        </button>
+        <button
+          type="button"
+          className="action-btn"
+          onClick={onUndo}
+          disabled={disabled || !canUndo}
+          title="Undo (Ctrl+Z)"
+        >
+          <RotateCcw size={16} strokeWidth={2.2} />
+          <span>Undo</span>
+        </button>
+      </div>
+
+      <label className="auto-cand-label">
+        <input
+          type="checkbox"
+          checked={autoCandidateMode}
+          onChange={onToggleAutoCandidate}
+          disabled={disabled}
+        />
+        <span>Auto Candidate Mode</span>
+      </label>
+
+      <div className="space-hint">
+        Press <span className="kbd-key">Space</span> to switch Normal / Candidate
+      </div>
+    </div>
+  );
+};

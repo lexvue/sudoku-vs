@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: sudoku-vs-server
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
